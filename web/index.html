@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shelly Plus RGBW PM</title>
+<style>
+:root{--bg:#0f1117;--card:#181c26;--border:#293042;--text:#e8ecf5;--muted:#909bb5;--accent:#5b8cff;--ok:#2ecc71;--warn:#f39c12;--err:#e74c3c}
+*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+body{margin:0;background:var(--bg);color:var(--text);padding:12px;max-width:780px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:1.2rem;margin:0}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.badge{font-size:.75rem;padding:3px 8px;border-radius:999px;background:var(--card);border:1px solid var(--border);color:var(--muted)}
+.badge.ok{border-color:var(--ok);color:var(--ok)}
+.badge.warn{border-color:var(--warn);color:var(--warn)}
+.badge.err{border-color:var(--err);color:var(--err)}
+.banner{background:#2a1f12;border:1px solid var(--warn);color:#ffd599;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:.85rem;display:none}
+.banner.err{background:#2c1418;border-color:var(--err);color:#ffb3b8}
+nav{display:flex;gap:6px;margin-bottom:14px;overflow-x:auto}
+nav button{background:var(--card);color:var(--muted);border:1px solid var(--border);padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:600;white-space:nowrap}
+nav button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tab{display:none}
+.tab.active{display:block}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:.95rem;margin:0 0 10px 0;color:#fff}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.stat{background:#12151e;border:1px solid var(--border);border-radius:8px;padding:8px 10px}
+.stat span{display:block;font-size:.72rem;color:var(--muted)}
+.stat strong{font-size:1.05rem}
+label{font-size:.84rem;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=text],input[type=password],input[type=number],select{background:#10131b;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 9px;width:100%}
+input[type=color]{width:56px;height:38px;border:none;background:none;cursor:pointer}
+button.btn{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+button.btn:disabled{opacity:.5;cursor:not-allowed}
+button.btn.sec{background:#262d3f;color:var(--text)}
+button.btn.danger{background:var(--err)}
+button.btn.on{background:var(--ok);color:#08160d}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.preset{background:#222838;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:.8rem}
+.toast{position:fixed;bottom:14px;right:14px;background:#1e2638;border:1px solid var(--accent);padding:10px 14px;border-radius:8px;display:none;z-index:99;max-width:90vw}
+.toast.err{border-color:var(--err);background:#2d1519}
+.small{font-size:.78rem;color:var(--muted)}
+progress{width:100%;height:14px}
+.pw-wrap{display:flex;gap:4px;flex:2;min-width:160px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="title">Shelly Plus RGBW PM</h1>
+    <div class="small" id="subtitle">Connecting...</div>
+  </div>
+  <div class="badges">
+    <span class="badge" id="b-wifi">Wi-Fi</span>
+    <span class="badge" id="b-mqtt">MQTT</span>
+    <span class="badge" id="b-fw">v...</span>
+  </div>
+</header>
+
+<div id="ap-banner" class="banner"></div>
+
+<nav>
+  <button class="active" data-tab="control">Control</button>
+  <button data-tab="inputs">Inputs (I1-I4)</button>
+  <button data-tab="network">Wi-Fi &amp; MQTT</button>
+  <button data-tab="device">Device &amp; OTA</button>
+</nav>
+
+<section id="tab-control" class="tab active">
+  <div class="card">
+    <div class="row">
+      <h2 id="strip-heading">RGBW Strip</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="btn-power" class="btn sec">OFF</button>
+        <button id="btn-rainbow" class="btn sec">Rainbow: OFF</button>
+      </div>
+    </div>
+    <div class="row">
+      <label>Color</label>
+      <input type="color" id="color-picker" value="#ffffff">
+    </div>
+    <div class="row"><label>Brightness <b id="v-bri">100%</b></label><input type="range" id="s-bri" min="0" max="255" value="255"></div>
+    <div class="row"><label>Red <b id="v-r">255</b></label><input type="range" id="s-r" min="0" max="255" value="255"></div>
+    <div class="row"><label>Green <b id="v-g">255</b></label><input type="range" id="s-g" min="0" max="255" value="255"></div>
+    <div class="row"><label>Blue <b id="v-b">255</b></label><input type="range" id="s-b" min="0" max="255" value="255"></div>
+    <div class="row" id="row-white"><label>White <b id="v-w">255</b></label><input type="range" id="s-w" min="0" max="255" value="255"></div>
+    <div class="row" id="row-aux" style="display:none">
+      <label>Aux Output W (O4 / GPIO 4 DC Switch)</label>
+      <button id="btn-aux" class="btn sec">Aux W: OFF</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Rainbow Loop Speed</h2>
+    <div class="row">
+      <label>Transition per color stop: <b id="v-rs">10.0 s</b> <span class="small" id="v-rl">(60 s full loop)</span></label>
+      <input type="range" id="s-rs" min="0.5" max="120" step="0.5" value="10">
+    </div>
+    <div class="presets">
+      <button class="preset" data-rs="1.5">Fast (1.5s)</button>
+      <button class="preset" data-rs="5">Lively (5s)</button>
+      <button class="preset" data-rs="15">Chill (15s)</button>
+      <button class="preset" data-rs="45">Slow (45s)</button>
+      <button class="preset" data-rs="120">Ultra Slow (120s)</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Live Power &amp; Board Telemetry</h2>
+    <div class="grid">
+      <div class="stat"><span>Power</span><strong id="t-w">0.0 W</strong></div>
+      <div class="stat"><span>Voltage</span><strong id="t-v">0.0 V</strong></div>
+      <div class="stat"><span>Current</span><strong id="t-a">0.00 A</strong></div>
+      <div class="stat"><span>Board Temp</span><strong id="t-c">0.0 °F</strong></div>
+    </div>
+    <div class="small" id="t-warn" style="margin-top:8px;color:var(--warn)"></div>
+  </div>
+
+  <div class="card" id="card-live-inputs" style="display:none">
+    <h2>Inputs Status &amp; Triggers</h2>
+    <div id="live-inputs" class="grid"></div>
+  </div>
+</section>
+
+<section id="tab-inputs" class="tab">
+  <div class="card">
+    <h2>External Inputs (I1–I4 / GPIO 36–39)</h2>
+    <p class="small">Hardware note: I1–I4 are input-only ESP32 pins. By default only <b>I4</b> is enabled as a Force-AP-Mode jumper (short I4 to ⊥). Use <b>MQTT Publish</b> to toggle a smart plug, or choose <b>RGB + Aux W</b> in Device settings for a wired 12/24V DC relay.</p>
+    <div id="inputs-form"></div>
+    <button class="btn" id="btn-save-inputs">Save Inputs</button>
+  </div>
+</section>
+
+<section id="tab-network" class="tab">
+  <div class="card">
+    <div class="row">
+      <h2>Saved Wi-Fi Networks (2.4 GHz, Priority Order)</h2>
+      <button class="btn sec" id="btn-scan">Scan Wi-Fi</button>
+    </div>
+    <div id="scan-results" class="presets" style="margin-bottom:10px"></div>
+    <div id="wifi-list"></div>
+    <div class="row">
+      <button class="btn sec" id="btn-add-wifi">+ Add Network</button>
+      <label class="small"><input type="checkbox" id="show-pw"> Show passwords</label>
+    </div>
+    <div class="grid" style="margin-top:10px">
+      <div><label>Hostname</label><input type="text" id="cfg-host"></div>
+      <div><label>AP Password (blank = open / keep)</label><input type="password" id="cfg-appw" placeholder="min 8 chars"></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="btn-save-wifi">Save Wi-Fi &amp; Connect</button>
+      <span class="small" id="wifi-save-msg"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>MQTT &amp; Home Assistant Discovery</h2>
+    <div class="row"><label><input type="checkbox" id="m-en"> Enable MQTT</label><label><input type="checkbox" id="m-ha"> Home Assistant Discovery</label></div>
+    <div class="grid">
+      <div><label>Broker Host / IP</label><input type="text" id="m-host" placeholder="192.168.1.14"></div>
+      <div><label>Port</label><input type="number" id="m-port" value="1883"></div>
+      <div><label>Base Topic</label><input type="text" id="m-base" placeholder="rgb_strip"></div>
+      <div><label>HA Prefix</label><input type="text" id="m-hap" value="homeassistant"></div>
+      <div><label>Username</label><input type="text" id="m-user"></div>
+      <div><label>Password (blank = keep)</label><input type="password" id="m-pass"></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="btn-save-mqtt">Save MQTT</button>
+      <button class="btn sec" id="btn-ha-pub">Republish HA Discovery</button>
+    </div>
+  </div>
+</section>
+
+<section id="tab-device" class="tab">
+  <div class="card">
+    <h2>Lighting &amp; Behavior</h2>
+    <div class="grid">
+      <div><label>Light Mode</label>
+        <select id="d-mode">
+          <option value="0">RGBW (4-channel RGB + White)</option>
+          <option value="1">RGB (3-channel RGB only)</option>
+          <option value="2">RGB + Aux W Switch (O4 DC relay)</option>
+        </select>
+      </div>
+      <div><label>Power-On Mode</label>
+        <select id="d-pon">
+          <option value="0">Off</option>
+          <option value="1">Restore Last State</option>
+          <option value="2">Default Color</option>
+          <option value="3">Rainbow Loop</option>
+        </select>
+      </div>
+      <div><label>Default Fade (s)</label><input type="number" step="0.1" id="d-tr"></div>
+      <div><label>Default Rainbow Step (s)</label><input type="number" step="0.5" id="d-rs"></div>
+      <div><label>Thermal Throttle (°C)</label><input type="number" step="1" id="d-tt"></div>
+      <div><label>Thermal Cutoff (°C)</label><input type="number" step="1" id="d-tc"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label><input type="checkbox" id="d-hf"> High-Freq PWM (20 kHz)</label>
+      <label><input type="checkbox" id="d-gam"> Gamma Correction</label>
+      <label><input type="checkbox" id="d-rkw"> Keep White in Rainbow</label>
+      <label><input type="checkbox" id="d-led"> Status LED Enabled</label>
+    </div>
+    <h2 style="margin-top:14px">ADC Telemetry Calibration</h2>
+    <div class="small" id="raw-adc">Raw mV: --</div>
+    <div class="grid" style="margin-top:6px">
+      <div><label>Voltage Scale (V/mV)</label><input type="number" step="0.0001" id="d-vs"></div>
+      <div><label>Current Zero (mV)</label><input type="number" step="0.5" id="d-cz"></div>
+      <div><label>Current Scale (A/mV)</label><input type="number" step="0.0001" id="d-cs"></div>
+    </div>
+    <div style="margin-top:12px"><button class="btn" id="btn-save-dev">Save Device Settings</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Firmware Update (Web OTA)</h2>
+    <p class="small">Upload compiled <code>shelly-rgbw-firmware.bin</code>. Automatic rollback protects against bad builds.</p>
+    <input type="file" id="ota-file" accept=".bin">
+    <div style="margin:8px 0"><progress id="ota-prog" value="0" max="100"></progress></div>
+    <div class="row">
+      <button class="btn" id="btn-ota">Upload &amp; Flash</button>
+      <span class="small" id="ota-status"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>System</h2>
+    <div class="small" id="sys-info">Loading...</div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn sec" id="btn-ap">Start AP Mode</button>
+      <button class="btn sec" id="btn-reboot">Reboot</button>
+      <button class="btn danger" id="btn-reset">Factory Reset</button>
+    </div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let state=null, dragging=false, otaBusy=false, refreshBusy=false, activeTab='control', didAutoTab=false, sendTimer=null, wifiRows=[];
+
+function toast(msg,isErr){
+  const t=$('toast');
+  t.textContent=msg;
+  t.className='toast'+(isErr?' err':'');
+  t.style.display='block';
+  clearTimeout(t._h);
+  t._h=setTimeout(()=>t.style.display='none',isErr?5000:2600);
+}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+async function api(url,body){
+  const ctrl=new AbortController();
+  const to=setTimeout(()=>ctrl.abort(),6000);
+  try{
+    const opts={signal:ctrl.signal};
+    if(body!==undefined){opts.method='POST';opts.headers={'Content-Type':'application/json'};opts.body=JSON.stringify(body);}
+    const r=await fetch(url,opts);
+    if(!r.ok)throw new Error((await r.text())||('HTTP '+r.status));
+    return await r.json();
+  }finally{clearTimeout(to);}
+}
+function rgbToHex(r,g,b){return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');}
+function hexToRgb(h){return{r:parseInt(h.slice(1,3),16),g:parseInt(h.slice(3,5),16),b:parseInt(h.slice(5,7),16)};}
+
+function switchTab(tab){
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id==='tab-'+tab));
+  activeTab=tab;
+  if(tab==='inputs')loadInputsCfg().catch(e=>toast('Load inputs failed: '+e.message,true));
+  if(tab==='network'){
+    loadWifiCfg().catch(e=>toast('Load Wi-Fi failed: '+e.message,true));
+    loadMqttCfg().catch(e=>toast('Load MQTT failed: '+e.message,true));
+  }
+  if(tab==='device')loadDevCfg().catch(e=>toast('Load device failed: '+e.message,true));
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+
+function queueLight(payload){
+  clearTimeout(sendTimer);
+  sendTimer=setTimeout(()=>api('/api/light',payload).catch(e=>toast(e.message,true)),80);
+}
+
+['s-r','s-g','s-b','s-w','s-bri','s-rs'].forEach(id=>{
+  $(id).oninput=()=>{
+    dragging=true;
+    $('v-r').textContent=$('s-r').value;
+    $('v-g').textContent=$('s-g').value;
+    $('v-b').textContent=$('s-b').value;
+    $('v-w').textContent=$('s-w').value;
+    $('v-bri').textContent=Math.round($('s-bri').value*100/255)+'%';
+    const rs=parseFloat($('s-rs').value);
+    $('v-rs').textContent=rs.toFixed(1)+' s';
+    $('v-rl').textContent='('+(rs*6).toFixed(0)+' s full loop)';
+    $('color-picker').value=rgbToHex(+$('s-r').value,+$('s-g').value,+$('s-b').value);
+    if(id==='s-rs')queueLight({rainbow_transition_s:rs});
+    else if(id==='s-bri')queueLight({brightness:+$('s-bri').value,transition:0.1});
+    else if(id==='s-w')queueLight({w:+$('s-w').value,transition:0.1});
+    else queueLight({on:true,r:+$('s-r').value,g:+$('s-g').value,b:+$('s-b').value,transition:0.1});
+  };
+  $(id).onchange=()=>{setTimeout(()=>dragging=false,300);};
+});
+
+$('color-picker').oninput=e=>{
+  const c=hexToRgb(e.target.value);
+  $('s-r').value=c.r;$('s-g').value=c.g;$('s-b').value=c.b;
+  $('v-r').textContent=c.r;$('v-g').textContent=c.g;$('v-b').textContent=c.b;
+  queueLight({on:true,r:c.r,g:c.g,b:c.b,rainbow:false,transition:0.15});
+};
+
+$('btn-power').onclick=()=>api('/api/light',{on:!(state&&state.light.on)}).then(refresh).catch(e=>toast(e.message,true));
+$('btn-rainbow').onclick=()=>api('/api/light',{on:true,rainbow:!(state&&state.light.rainbow)}).then(refresh).catch(e=>toast(e.message,true));
+$('btn-aux').onclick=()=>api('/api/aux/w',{on:!(state&&state.light.aux_w_on)}).then(refresh).catch(e=>toast(e.message,true));
+document.querySelectorAll('.preset').forEach(b=>b.onclick=()=>{
+  const rs=parseFloat(b.dataset.rs);
+  $('s-rs').value=rs;$('v-rs').textContent=rs.toFixed(1)+' s';$('v-rl').textContent='('+(rs*6).toFixed(0)+' s full loop)';
+  api('/api/light',{on:true,rainbow:true,rainbow_transition_s:rs}).then(refresh).catch(e=>toast(e.message,true));
+});
+
+async function refresh(){
+  if(otaBusy||refreshBusy)return;
+  refreshBusy=true;
+  try{
+    state=await api('/api/state');
+    const l=state.light, t=state.telemetry, n=state.network, s=state.system;
+    $('title').textContent=s.hostname||'Shelly Plus RGBW PM';
+    $('subtitle').textContent=(n.ap_active?'AP Mode: '+n.ap_ssid:'LAN: '+n.ssid)+' • '+n.ip+' • base: '+n.base_topic;
+    $('b-fw').textContent='v'+s.fw+' ('+s.partition+')';
+    $('b-wifi').textContent=n.sta_connected?('Wi-Fi '+n.rssi+' dBm'):(n.ap_active?'AP Mode':'Offline');
+    $('b-wifi').className='badge '+(n.sta_connected?'ok':(n.ap_active?'warn':'err'));
+    $('b-mqtt').textContent=n.mqtt_connected?'MQTT Online':'MQTT Off';
+    $('b-mqtt').className='badge '+(n.mqtt_connected?'ok':'warn');
+
+    const banner=$('ap-banner');
+    if(n.ap_active){
+      banner.style.display='block';
+      banner.className='banner'+(n.last_error?' err':'');
+      banner.innerHTML='<b>Setup AP Mode (192.168.4.1)</b> • Uptime '+t.uptime_s+'s • Reset: '+esc(s.reset_reason)+' • BTN='+s.btn_raw+' I1-4='+(s.ext_raw||[]).join(',')+(n.last_error?('<br>Last Wi-Fi attempt failed: <b>'+esc(n.last_error)+'</b>'):'<br>Enter your 2.4 GHz Wi-Fi credentials below.');
+      if(!didAutoTab){didAutoTab=true;switchTab('network');}
+    }else{
+      banner.style.display='none';
+    }
+
+    $('btn-power').textContent=l.on?'ON':'OFF';
+    $('btn-power').className='btn '+(l.on?'on':'sec');
+    $('btn-rainbow').textContent='Rainbow: '+(l.rainbow?'ON':'OFF');
+    $('btn-rainbow').className='btn '+(l.rainbow?'on':'sec');
+    $('strip-heading').textContent=l.light_mode===0?'RGBW Strip':'RGB Strip';
+    $('row-white').style.display=l.light_mode===0?'flex':'none';
+    $('row-aux').style.display=l.light_mode===2?'flex':'none';
+    $('btn-aux').textContent='Aux W: '+(l.aux_w_on?'ON':'OFF');
+    $('btn-aux').className='btn '+(l.aux_w_on?'on':'sec');
+
+    if(!dragging){
+      $('s-r').value=l.r;$('v-r').textContent=l.r;
+      $('s-g').value=l.g;$('v-g').textContent=l.g;
+      $('s-b').value=l.b;$('v-b').textContent=l.b;
+      $('s-w').value=l.w;$('v-w').textContent=l.w;
+      $('s-bri').value=l.brightness;$('v-bri').textContent=Math.round(l.brightness*100/255)+'%';
+      $('s-rs').value=l.rainbow_transition_s;$('v-rs').textContent=l.rainbow_transition_s.toFixed(1)+' s';
+      $('v-rl').textContent='('+(l.rainbow_transition_s*6).toFixed(0)+' s full loop)';
+      $('color-picker').value=rgbToHex(l.r,l.g,l.b);
+    }
+
+    $('t-w').textContent=t.power_w.toFixed(1)+' W';
+    $('t-v').textContent=t.voltage_v.toFixed(1)+' V';
+    $('t-a').textContent=t.current_a.toFixed(2)+' A';
+    const tf=(t.temperature_c*9/5+32).toFixed(1);
+    $('t-c').textContent=tf+' °F ('+t.temperature_c.toFixed(1)+' °C)';
+    $('t-warn').textContent=t.thermal_cutoff?'THERMAL CUTOFF ACTIVE — outputs disabled until cool':(t.thermal_throttled?'Thermal throttle active (50% cap)':'');
+    $('raw-adc').textContent='Raw ADC: NTC '+t.raw_ntc_mv+' mV • Voltage '+t.raw_voltage_mv+' mV • Current '+t.raw_current_mv+' mV';
+    $('sys-info').textContent='Device: '+s.device_id+' • Reset: '+s.reset_reason+' • Uptime: '+t.uptime_s+'s • Heap: '+Math.round(t.free_heap/1024)+' KB • Raw BTN='+s.btn_raw+' I1-4='+(s.ext_raw||[]).join(',');
+
+    const visibleInputs=state.inputs.filter(x=>x.enabled && x.action!==6);
+    $('card-live-inputs').style.display=visibleInputs.length?'block':'none';
+    $('live-inputs').innerHTML=visibleInputs.map(x=>{
+      const val=x.mode===2?(x.analog_pct+'%'):(x.active?'ACTIVE':'IDLE');
+      const trig=x.action===5?`<button class="preset" style="margin-top:6px" onclick="trigIn(${x.index})">Trigger MQTT</button>`:'';
+      return `<div class="stat"><span>I${x.index}: ${esc(x.name)}</span><strong>${val}</strong>${trig}</div>`;
+    }).join('');
+  }catch(_){}finally{refreshBusy=false;}
+}
+window.trigIn=i=>api('/api/inputs/trigger',{index:i}).then(()=>toast('Triggered I'+i)).catch(e=>toast(e.message,true));
+
+async function loadInputsCfg(){
+  const d=await api('/api/config/inputs');
+  $('inputs-form').innerHTML=d.inputs.map((x,i)=>`
+    <div class="stat" style="margin-bottom:10px">
+      <div class="row"><strong>Input I${x.index} (GPIO ${36+i})</strong><label><input type="checkbox" id="in-en-${i}" ${x.enabled?'checked':''}> Enabled</label><label><input type="checkbox" id="in-inv-${i}" ${x.invert?'checked':''}> Invert (NC)</label></div>
+      <div class="grid">
+        <div><label>Name</label><input type="text" id="in-name-${i}" value="${esc(x.name)}"></div>
+        <div><label>Mode</label><select id="in-mode-${i}"><option value="0" ${x.mode===0?'selected':''}>Switch</option><option value="1" ${x.mode===1?'selected':''}>Button</option><option value="2" ${x.mode===2?'selected':''}>Analog (10kΩ pot)</option></select></div>
+        <div><label>Action</label><select id="in-act-${i}">
+          <option value="0" ${x.action===0?'selected':''}>Detached (MQTT event only)</option>
+          <option value="1" ${x.action===1?'selected':''}>Toggle Light</option>
+          <option value="2" ${x.action===2?'selected':''}>One-Button Dimmer</option>
+          <option value="3" ${x.action===3?'selected':''}>Toggle Rainbow</option>
+          <option value="4" ${x.action===4?'selected':''}>Cycle Rainbow Speed</option>
+          <option value="5" ${x.action===5?'selected':''}>MQTT Publish (Smart Plug)</option>
+          <option value="6" ${x.action===6?'selected':''}>Force AP Mode Jumper</option>
+        </select></div>
+        <div><label>MQTT Topic (if Publish)</label><input type="text" id="in-mt-${i}" value="${esc(x.mqtt_topic)}" placeholder="livingroom-lamp-switch/command/switch:0"></div>
+        <div><label>MQTT Payload</label><input type="text" id="in-mp-${i}" value="${esc(x.mqtt_payload)}" placeholder="toggle"></div>
+      </div>
+    </div>`).join('');
+}
+$('btn-save-inputs').onclick=async()=>{
+  try{
+    const inputs=[0,1,2,3].map(i=>({
+      name:$('in-name-'+i).value,enabled:$('in-en-'+i).checked,mode:+$('in-mode-'+i).value,
+      invert:$('in-inv-'+i).checked,action:+$('in-act-'+i).value,
+      mqtt_topic:$('in-mt-'+i).value,mqtt_payload:$('in-mp-'+i).value
+    }));
+    await api('/api/config/inputs',{inputs});
+    toast('Inputs saved');refresh();
+  }catch(e){toast('Save failed: '+e.message,true);}
+};
+
+function syncWifiFromDom(){
+  document.querySelectorAll('#wifi-list .wrow').forEach((el,i)=>{
+    if(wifiRows[i]){
+      wifiRows[i].ssid=el.querySelector('.w-ssid').value.trim();
+      wifiRows[i].password=el.querySelector('.w-pass').value;
+    }
+  });
+}
+function renderWifiRows(){
+  const t=$('show-pw').checked?'text':'password';
+  $('wifi-list').innerHTML=wifiRows.map((w,i)=>`
+    <div class="row wrow" style="gap:6px">
+      <input class="w-ssid" type="text" style="flex:2" placeholder="2.4 GHz SSID" value="${esc(w.ssid)}">
+      <input class="w-pass" type="${t}" style="flex:2" placeholder="${w.has_password?'(saved - blank keeps current)':'Wi-Fi Password'}" value="${esc(w.password)}">
+      <button class="btn sec" type="button" onclick="syncWifiFromDom();wifiRows.splice(${i},1);renderWifiRows()">×</button>
+    </div>`).join('');
+}
+$('show-pw').onchange=()=>{syncWifiFromDom();renderWifiRows();$('m-pass').type=$('show-pw').checked?'text':'password';$('cfg-appw').type=$('show-pw').checked?'text':'password';};
+
+async function loadWifiCfg(){
+  const d=await api('/api/config/wifi');
+  wifiRows=d.networks.map(n=>({ssid:n.ssid,password:'',has_password:n.has_password}));
+  if(!wifiRows.length)wifiRows.push({ssid:'',password:'',has_password:false});
+  $('cfg-host').value=d.hostname||'';
+  renderWifiRows();
+}
+$('btn-add-wifi').onclick=()=>{syncWifiFromDom();if(wifiRows.length<5){wifiRows.push({ssid:'',password:'',has_password:false});renderWifiRows();}};
+$('btn-scan').onclick=async()=>{
+  try{
+    toast('Loading nearby networks...');
+    const d=await api('/api/wifi/scan');
+    $('scan-results').innerHTML=d.networks.map(n=>`<button type="button" class="preset" onclick="pickSsid('${esc(n.ssid).replace(/'/g,"\\'")}')">${esc(n.ssid)} (${n.rssi})</button>`).join('')||'<span class="small">No 2.4 GHz networks found</span>';
+  }catch(e){toast('Scan failed: '+e.message,true);}
+};
+window.pickSsid=s=>{
+  syncWifiFromDom();
+  const empty=wifiRows.find(r=>!r.ssid);
+  if(empty)empty.ssid=s;else if(wifiRows.length<5)wifiRows.push({ssid:s,password:'',has_password:false});
+  renderWifiRows();
+};
+$('btn-save-wifi').onclick=async()=>{
+  try{
+    syncWifiFromDom();
+    const cleaned=wifiRows.filter(r=>r.ssid.length>0);
+    if(!cleaned.length){toast('Enter at least one SSID',true);return;}
+    $('wifi-save-msg').textContent='Saving...';
+    await api('/api/config/wifi',{networks:cleaned,hostname:$('cfg-host').value.trim(),ap_password:$('cfg-appw').value});
+    $('wifi-save-msg').textContent='Saved! Connecting to '+cleaned[0].ssid+'...';
+    toast('Wi-Fi saved — connecting to '+cleaned[0].ssid);
+  }catch(e){
+    $('wifi-save-msg').textContent='Error: '+e.message;
+    toast('Wi-Fi save failed: '+e.message,true);
+  }
+};
+
+async function loadMqttCfg(){
+  const d=await api('/api/config/mqtt');
+  $('m-en').checked=d.enabled;$('m-ha').checked=d.ha_discovery;
+  $('m-host').value=d.host||'';$('m-port').value=d.port||1883;
+  $('m-base').value=d.base_topic||'';$('m-hap').value=d.ha_prefix||'homeassistant';
+  $('m-user').value=d.username||'';$('m-pass').value='';
+}
+$('btn-save-mqtt').onclick=async()=>{
+  try{
+    await api('/api/config/mqtt',{
+      enabled:$('m-en').checked,ha_discovery:$('m-ha').checked,host:$('m-host').value.trim(),
+      port:+$('m-port').value,base_topic:$('m-base').value.trim(),ha_prefix:$('m-hap').value.trim(),
+      username:$('m-user').value,password:$('m-pass').value
+    });
+    toast('MQTT saved & reconnecting');
+  }catch(e){toast('MQTT save failed: '+e.message,true);}
+};
+$('btn-ha-pub').onclick=()=>api('/api/mqtt/discovery',{}).then(()=>toast('HA Discovery published')).catch(e=>toast(e.message,true));
+
+async function loadDevCfg(){
+  const d=await api('/api/config/device');
+  $('d-mode').value=d.light_mode;
+  $('d-pon').value=d.power_on_mode;$('d-tr').value=d.default_transition_s;$('d-rs').value=d.default_rainbow_transition_s;
+  $('d-tt').value=d.thermal_throttle_c;$('d-tc').value=d.thermal_cutoff_c;
+  $('d-hf').checked=d.hf_pwm_mode;$('d-gam').checked=d.gamma_correction;
+  $('d-rkw').checked=d.rainbow_keep_white;$('d-led').checked=d.status_led_enabled;
+  $('d-vs').value=d.voltage_scale;$('d-cz').value=d.current_zero_mv;$('d-cs').value=d.current_amps_per_mv;
+}
+$('btn-save-dev').onclick=async()=>{
+  try{
+    await api('/api/config/device',{
+      light_mode:+$('d-mode').value,
+      power_on_mode:+$('d-pon').value,default_transition_s:+$('d-tr').value,default_rainbow_transition_s:+$('d-rs').value,
+      thermal_throttle_c:+$('d-tt').value,thermal_cutoff_c:+$('d-tc').value,hf_pwm_mode:$('d-hf').checked,
+      gamma_correction:$('d-gam').checked,rainbow_keep_white:$('d-rkw').checked,
+      status_led_enabled:$('d-led').checked,voltage_scale:+$('d-vs').value,current_zero_mv:+$('d-cz').value,current_amps_per_mv:+$('d-cs').value
+    });
+    toast('Device settings saved');refresh();
+  }catch(e){toast('Save failed: '+e.message,true);}
+};
+
+$('btn-ota').onclick=()=>{
+  const f=$('ota-file').files[0];
+  if(!f){toast('Pick a .bin file first',true);return;}
+  otaBusy=true;
+  $('btn-ota').disabled=true;
+  $('ota-status').textContent='Uploading '+Math.round(f.size/1024)+' KB...';
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/ota',true);
+  xhr.upload.onprogress=e=>{
+    if(e.lengthComputable){
+      const p=Math.round(e.loaded*100/e.total);
+      $('ota-prog').value=p;
+      $('ota-status').textContent='Uploading '+p+'%...';
+    }
+  };
+  xhr.onload=()=>{
+    otaBusy=false;$('btn-ota').disabled=false;
+    if(xhr.status===200){
+      $('ota-status').textContent='Upload OK! Rebooting — wait 10s...';
+      toast('OTA OK — Rebooting...');
+    }else{
+      $('ota-status').textContent='Failed: '+xhr.responseText;
+      toast('OTA failed: '+xhr.responseText,true);
+    }
+  };
+  xhr.onerror=()=>{otaBusy=false;$('btn-ota').disabled=false;$('ota-status').textContent='Upload connection lost';toast('OTA upload error',true);};
+  xhr.send(f);
+};
+$('btn-ap').onclick=()=>api('/api/system/ap',{}).then(()=>toast('Switching to AP mode...')).catch(e=>toast(e.message,true));
+$('btn-reboot').onclick=()=>api('/api/system/reboot',{}).then(()=>toast('Rebooting...')).catch(e=>toast(e.message,true));
+$('btn-reset').onclick=()=>{if(confirm('Factory reset all Wi-Fi, MQTT, and pin settings?'))api('/api/system/factory-reset',{}).then(()=>toast('Factory resetting...')).catch(e=>toast(e.message,true));};
+
+refresh();
+setInterval(()=>{if(activeTab==='control')refresh();},2500);
+setInterval(()=>{if(activeTab!=='control')refresh();},5000);
+</script>
+</body>
+</html>

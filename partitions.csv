@@ -1,0 +1,13 @@
+# Shelly Plus RGBW PM stock partition table (0x8000, 4 MB flash).
+# Matches free-shelly-ota's PlusRGBWPM-stock.csv so OTA migration via
+# free-shelly-ota and direct serial flashing use the exact same layout,
+# while preserving the factory 'shelly' partition at 0x3fc000.
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x4000,
+otadata,  data, ota,     0xd000,   0x2000,
+app_0,    app,  ota_0,   0x10000,  0x190000,
+fs_0,     data, spiffs,  0x1a0000, 0x60000,
+app_1,    app,  ota_1,   0x200000, 0x190000,
+fs_1,     data, spiffs,  0x390000, 0x60000,
+aux,      0x55, 0x0,     0x3f0000, 0xc000,
+shelly,   data, 0x88,    0x3fc000, 0x4000,
