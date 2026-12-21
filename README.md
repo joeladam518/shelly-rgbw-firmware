@@ -88,3 +88,15 @@ idf.py build
 # 3. Flash over FTDI (see docs/Flashing.md — back up stock firmware first!)
 idf.py -p /dev/cu.usbserial-XXXX flash monitor
 ```
+
+## Disclaimer
+
+**This firmware is only semi-stable. I have only tested it on my own personal device. Use it at your own risk.**
+
+- It replaces the stock Shelly firmware, which voids your warranty.
+- Flashing involves mains-powered hardware. Never connect the device to mains while it is wired to a USB-serial adapter.
+- A bad flash or bug can leave the device unresponsive or misbehaving. Back up the stock firmware first (see [docs/Flashing.md](docs/Flashing.md)).
+
+## License
+
+Released under the [MIT License](LICENSE).
